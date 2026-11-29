@@ -1,0 +1,857 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+ build:
+  runs-on: ubuntu-latest
+  steps:
+  - uses: actions/checkout@v4
+  - uses: actions/setup-java@v4
+    with:
+     distribution: temurin
+     java-version: 17
+  - name: Create project files
+    run: |
+     set -e
+     R=ProfileBrowserAndroid
+     P=$R/app/src/main/java/com/example/profilebrowser
+     mkdir -p $P $R/app/src/main/res/layout $R/app/src/main/res/values
+     cat > $R/settings.gradle <<'END_OF_FILE'
+     pluginManagement {
+         repositories { google(); mavenCentral(); gradlePluginPortal() }
+     }
+     dependencyResolutionManagement {
+         repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+         repositories { google(); mavenCentral() }
+     }
+     rootProject.name = "ProfileBrowser"
+     include ':app'
+     END_OF_FILE
+     cat > $R/build.gradle <<'END_OF_FILE'
+     plugins {
+         id 'com.android.application' version '8.5.2' apply false
+         id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
+     }
+     END_OF_FILE
+     cat > $R/gradle.properties <<'END_OF_FILE'
+     org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+     android.useAndroidX=true
+     kotlin.code.style=official
+     END_OF_FILE
+     cat > $R/app/build.gradle <<'END_OF_FILE'
+     plugins {
+         id 'com.android.application'
+         id 'org.jetbrains.kotlin.android'
+     }
+     android {
+         namespace 'com.example.profilebrowser'
+         compileSdk 34
+         defaultConfig {
+             applicationId "com.example.profilebrowser"
+             minSdk 28
+             targetSdk 34
+             versionCode 1
+             versionName "1.0"
+         }
+         buildTypes { release { minifyEnabled false } }
+         compileOptions {
+             sourceCompatibility JavaVersion.VERSION_17
+             targetCompatibility JavaVersion.VERSION_17
+         }
+         kotlinOptions { jvmTarget = '17' }
+     }
+     dependencies {
+         implementation 'androidx.core:core-ktx:1.13.1'
+         implementation 'androidx.appcompat:appcompat:1.7.0'
+         implementation 'com.google.android.material:material:1.12.0'
+         implementation 'androidx.webkit:webkit:1.11.0'
+     }
+     END_OF_FILE
+     cat > $R/app/src/main/res/values/themes.xml <<'END_OF_FILE'
+     <resources>
+         <style name="Theme.App" parent="Theme.MaterialComponents.DayNight.DarkActionBar" />
+         <style name="Theme.App.NoActionBar" parent="Theme.MaterialComponents.DayNight.NoActionBar" />
+     </resources>
+     END_OF_FILE
+     cat > $R/app/src/main/res/layout/activity_main.xml <<'END_OF_FILE'
+     <?xml version="1.0" encoding="utf-8"?>
+     <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+         android:layout_width="match_parent"
+         android:layout_height="match_parent"
+         android:orientation="vertical"
+         android:padding="12dp">
+         <Button
+             android:id="@+id/btnAdd"
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+             android:text="+ New Profile" />
+         <TextView
+             android:id="@+id/empty"
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+             android:padding="24dp"
+             android:gravity="center"
+             android:text="Koi profile nahi hai. Upar button se banayein." />
+         <ListView
+             android:id="@+id/list"
+             android:layout_width="match_parent"
+             android:layout_height="0dp"
+             android:layout_weight="1"
+             android:divider="@android:color/darker_gray"
+             android:dividerHeight="1px" />
+     </LinearLayout>
+     END_OF_FILE
+     cat > $R/app/src/main/res/layout/item_profile.xml <<'END_OF_FILE'
+     <?xml version="1.0" encoding="utf-8"?>
+     <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+         android:orientation="vertical"
+         android:padding="10dp">
+         <TextView
+             android:id="@+id/title"
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+             android:textSize="17sp"
+             android:textStyle="bold" />
+         <TextView
+             android:id="@+id/sub"
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+             android:textSize="13sp" />
+         <LinearLayout
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+             android:orientation="horizontal">
+             <Button
+                 android:id="@+id/btnOpen"
+                 android:layout_width="0dp"
+                 android:layout_height="wrap_content"
+                 android:layout_weight="1"
+                 android:focusable="false"
+                 android:text="Open" />
+             <Button
+                 android:id="@+id/btnEdit"
+                 android:layout_width="0dp"
+                 android:layout_height="wrap_content"
+                 android:layout_weight="1"
+                 android:focusable="false"
+                 android:text="Edit" />
+             <Button
+                 android:id="@+id/btnDelete"
+                 android:layout_width="0dp"
+                 android:layout_height="wrap_content"
+                 android:layout_weight="1"
+                 android:focusable="false"
+                 android:text="Delete" />
+         </LinearLayout>
+     </LinearLayout>
+     END_OF_FILE
+     cat > $R/app/src/main/res/layout/dialog_profile.xml <<'END_OF_FILE'
+     <?xml version="1.0" encoding="utf-8"?>
+     <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content">
+         <LinearLayout
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+             android:orientation="vertical"
+             android:padding="16dp">
+             <EditText android:id="@+id/fName" android:layout_width="match_parent" android:layout_height="wrap_content"
+                 android:hint="Profile name (e.g. TikTok 1)" android:inputType="text" />
+             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                 android:layout_marginTop="8dp" android:text="Device" />
+             <Spinner android:id="@+id/fDevice" android:layout_width="match_parent" android:layout_height="wrap_content" />
+             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                 android:layout_marginTop="8dp" android:text="Proxy type (khali chhorein to proxy nahi)" />
+             <Spinner android:id="@+id/fProxyType" android:layout_width="match_parent" android:layout_height="wrap_content" />
+             <EditText android:id="@+id/fProxyHost" android:layout_width="match_parent" android:layout_height="wrap_content"
+                 android:hint="Proxy host / IP" android:inputType="textUri" />
+             <EditText android:id="@+id/fProxyPort" android:layout_width="match_parent" android:layout_height="wrap_content"
+                 android:hint="Proxy port" android:inputType="number" />
+             <EditText android:id="@+id/fProxyUser" android:layout_width="match_parent" android:layout_height="wrap_content"
+                 android:hint="Proxy username (optional)" android:inputType="text" />
+             <EditText android:id="@+id/fProxyPass" android:layout_width="match_parent" android:layout_height="wrap_content"
+                 android:hint="Proxy password (optional)" android:inputType="textPassword" />
+             <EditText android:id="@+id/fTimezone" android:layout_width="match_parent" android:layout_height="wrap_content"
+                 android:hint="Timezone (e.g. Asia/Karachi, America/New_York)" android:inputType="text" />
+             <EditText android:id="@+id/fLang" android:layout_width="match_parent" android:layout_height="wrap_content"
+                 android:hint="Language (e.g. en-US)" android:inputType="text" />
+             <EditText android:id="@+id/fStartUrl" android:layout_width="match_parent" android:layout_height="wrap_content"
+                 android:hint="Start URL" android:inputType="textUri" />
+         </LinearLayout>
+     </ScrollView>
+     END_OF_FILE
+     cat > $R/app/src/main/res/layout/activity_browser.xml <<'END_OF_FILE'
+     <?xml version="1.0" encoding="utf-8"?>
+     <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+         android:layout_width="match_parent"
+         android:layout_height="match_parent"
+         android:orientation="vertical">
+         <LinearLayout
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+             android:orientation="horizontal"
+             android:padding="4dp">
+             <EditText
+                 android:id="@+id/urlBar"
+                 android:layout_width="0dp"
+                 android:layout_height="wrap_content"
+                 android:layout_weight="1"
+                 android:imeOptions="actionGo"
+                 android:inputType="textUri"
+                 android:maxLines="1"
+                 android:selectAllOnFocus="true" />
+             <Button
+                 android:id="@+id/btnGo"
+                 android:layout_width="wrap_content"
+                 android:layout_height="wrap_content"
+                 android:text="Go" />
+             <Button
+                 android:id="@+id/btnIp"
+                 android:layout_width="wrap_content"
+                 android:layout_height="wrap_content"
+                 android:text="IP" />
+         </LinearLayout>
+         <ProgressBar
+             android:id="@+id/progress"
+             style="?android:attr/progressBarStyleHorizontal"
+             android:layout_width="match_parent"
+             android:layout_height="4dp"
+             android:max="100" />
+         <WebView
+             android:id="@+id/webView"
+             android:layout_width="match_parent"
+             android:layout_height="0dp"
+             android:layout_weight="1" />
+     </LinearLayout>
+     END_OF_FILE
+     cat > $R/app/src/main/java/com/example/profilebrowser/App.kt <<'END_OF_FILE'
+     package com.example.profilebrowser
+     import android.app.Application
+     import android.webkit.WebView
+     class App : Application() {
+         override fun onCreate() {
+             super.onCreate()
+             // Har ":sN" process ka apna WebView data folder => profiles ek dusre se isolated
+             val proc = Application.getProcessName() ?: return
+             if (proc.contains(":s")) {
+                 try {
+                     WebView.setDataDirectorySuffix(proc.substringAfter(':'))
+                 } catch (_: Exception) {
+                 }
+             }
+         }
+     }
+     END_OF_FILE
+     cat > $R/app/src/main/java/com/example/profilebrowser/Devices.kt <<'END_OF_FILE'
+     package com.example.profilebrowser
+     data class DevicePreset(
+         val name: String,
+         val ua: String,
+         val platform: String,
+         val w: Int,
+         val h: Int,
+         val dpr: Double,
+         val touch: Int,
+         val vendor: String,
+         val hc: Int,
+         val dm: Int
+     )
+     object Devices {
+         val all = listOf(
+             DevicePreset(
+                 "Pixel 7 (Android Chrome)",
+                 "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+                 "Linux armv81", 412, 915, 2.625, 5, "Google Inc.", 8, 8
+             ),
+             DevicePreset(
+                 "Samsung S23 (Android Chrome)",
+                 "Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+                 "Linux armv81", 360, 780, 3.0, 5, "Google Inc.", 8, 8
+             ),
+             DevicePreset(
+                 "iPhone 14 (Safari)",
+                 "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1",
+                 "iPhone", 390, 844, 3.0, 5, "Apple Computer, Inc.", 6, 4
+             ),
+             DevicePreset(
+                 "Windows PC (Chrome)",
+                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                 "Win32", 1920, 1080, 1.0, 0, "Google Inc.", 8, 8
+             )
+         )
+         val names = all.map { it.name }
+         fun find(name: String) = all.firstOrNull { it.name == name } ?: all[0]
+     }
+     END_OF_FILE
+     cat > $R/app/src/main/java/com/example/profilebrowser/Profile.kt <<'END_OF_FILE'
+     package com.example.profilebrowser
+     import android.content.Context
+     import org.json.JSONArray
+     import org.json.JSONObject
+     data class Profile(
+         val id: String,
+         val name: String,
+         val slot: Int,
+         val device: String,
+         val proxyType: String,
+         val proxyHost: String,
+         val proxyPort: Int,
+         val proxyUser: String,
+         val proxyPass: String,
+         val timezone: String,
+         val language: String,
+         val startUrl: String
+     ) {
+         fun hasProxy() = proxyHost.isNotBlank() && proxyPort > 0
+         fun toJson(): JSONObject = JSONObject().apply {
+             put("id", id); put("name", name); put("slot", slot); put("device", device)
+             put("proxyType", proxyType); put("proxyHost", proxyHost); put("proxyPort", proxyPort)
+             put("proxyUser", proxyUser); put("proxyPass", proxyPass)
+             put("timezone", timezone); put("language", language); put("startUrl", startUrl)
+         }
+         companion object {
+             fun fromJson(o: JSONObject) = Profile(
+                 o.getString("id"),
+                 o.optString("name", "Profile"),
+                 o.getInt("slot"),
+                 o.optString("device", Devices.names[0]),
+                 o.optString("proxyType", "HTTP"),
+                 o.optString("proxyHost", ""),
+                 o.optInt("proxyPort", 0),
+                 o.optString("proxyUser", ""),
+                 o.optString("proxyPass", ""),
+                 o.optString("timezone", "Asia/Karachi"),
+                 o.optString("language", "en-US"),
+                 o.optString("startUrl", "https://ipinfo.io")
+             )
+         }
+     }
+     class ProfileStore(ctx: Context) {
+         companion object { const val MAX_SLOTS = 10 }
+         private val sp = ctx.getSharedPreferences("pb", Context.MODE_PRIVATE)
+         fun all(): List<Profile> {
+             val a = JSONArray(sp.getString("profiles", "[]"))
+             return (0 until a.length()).map { Profile.fromJson(a.getJSONObject(it)) }
+         }
+         private fun write(list: List<Profile>) {
+             val a = JSONArray()
+             list.forEach { a.put(it.toJson()) }
+             sp.edit().putString("profiles", a.toString()).apply()
+         }
+         fun upsert(p: Profile) {
+             val l = all().toMutableList()
+             val i = l.indexOfFirst { it.id == p.id }
+             if (i >= 0) l[i] = p else l.add(p)
+             write(l)
+         }
+         fun remove(id: String) = write(all().filter { it.id != id })
+         fun freeSlot(): Int? {
+             val used = all().map { it.slot }.toSet()
+             return (0 until MAX_SLOTS).firstOrNull { it !in used }
+         }
+         // Delete hone par us slot ka data next launch par saaf hoga
+         fun markClear(slot: Int) {
+             val s = (sp.getStringSet("clear", emptySet()) ?: emptySet()).toMutableSet()
+             s.add(slot.toString())
+             sp.edit().putStringSet("clear", s).apply()
+         }
+         fun consumeClear(slot: Int): Boolean {
+             val s = (sp.getStringSet("clear", emptySet()) ?: emptySet()).toMutableSet()
+             val r = s.remove(slot.toString())
+             if (r) sp.edit().putStringSet("clear", s).apply()
+             return r
+         }
+     }
+     END_OF_FILE
+     cat > $R/app/src/main/java/com/example/profilebrowser/MainActivity.kt <<'END_OF_FILE'
+     package com.example.profilebrowser
+     import android.content.Intent
+     import android.os.Bundle
+     import android.view.View
+     import android.view.ViewGroup
+     import android.widget.ArrayAdapter
+     import android.widget.BaseAdapter
+     import android.widget.Button
+     import android.widget.EditText
+     import android.widget.ListView
+     import android.widget.Spinner
+     import android.widget.TextView
+     import android.widget.Toast
+     import androidx.appcompat.app.AlertDialog
+     import androidx.appcompat.app.AppCompatActivity
+     import java.util.TimeZone
+     import java.util.UUID
+     class MainActivity : AppCompatActivity() {
+         private lateinit var store: ProfileStore
+         private val items = mutableListOf<Profile>()
+         private lateinit var adapter: PAdapter
+         private lateinit var emptyView: TextView
+         private val slots: Array<Class<*>> = arrayOf(
+             Slot0::class.java, Slot1::class.java, Slot2::class.java, Slot3::class.java, Slot4::class.java,
+             Slot5::class.java, Slot6::class.java, Slot7::class.java, Slot8::class.java, Slot9::class.java
+         )
+         private val proxyTypes = listOf("HTTP", "HTTPS", "SOCKS5")
+         override fun onCreate(savedInstanceState: Bundle?) {
+             super.onCreate(savedInstanceState)
+             setContentView(R.layout.activity_main)
+             title = "Profile Browser"
+             store = ProfileStore(this)
+             emptyView = findViewById(R.id.empty)
+             adapter = PAdapter()
+             findViewById<ListView>(R.id.list).adapter = adapter
+             findViewById<Button>(R.id.btnAdd).setOnClickListener { showEditor(null) }
+             refresh()
+         }
+         private fun refresh() {
+             items.clear()
+             items.addAll(store.all())
+             adapter.notifyDataSetChanged()
+             emptyView.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+         }
+         private fun openProfile(p: Profile) {
+             val clear = store.consumeClear(p.slot)
+             val i = Intent(this, slots[p.slot]).apply {
+                 putExtra("profile", p.toJson().toString())
+                 putExtra("clear", clear)
+                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+             }
+             startActivity(i)
+         }
+         private fun confirmDelete(p: Profile) {
+             AlertDialog.Builder(this)
+                 .setTitle("Delete \"${p.name}\"?")
+                 .setMessage("Is profile ke cookies/login data bhi hat jayenge.")
+                 .setPositiveButton("Delete") { _, _ ->
+                     store.remove(p.id)
+                     store.markClear(p.slot)
+                     refresh()
+                 }
+                 .setNegativeButton("Cancel", null)
+                 .show()
+         }
+         private fun showEditor(existing: Profile?) {
+             val v = layoutInflater.inflate(R.layout.dialog_profile, null)
+             val fName = v.findViewById<EditText>(R.id.fName)
+             val fDevice = v.findViewById<Spinner>(R.id.fDevice)
+             val fProxyType = v.findViewById<Spinner>(R.id.fProxyType)
+             val fHost = v.findViewById<EditText>(R.id.fProxyHost)
+             val fPort = v.findViewById<EditText>(R.id.fProxyPort)
+             val fUser = v.findViewById<EditText>(R.id.fProxyUser)
+             val fPass = v.findViewById<EditText>(R.id.fProxyPass)
+             val fTz = v.findViewById<EditText>(R.id.fTimezone)
+             val fLang = v.findViewById<EditText>(R.id.fLang)
+             val fUrl = v.findViewById<EditText>(R.id.fStartUrl)
+             fDevice.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Devices.names)
+             fProxyType.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, proxyTypes)
+             if (existing != null) {
+                 fName.setText(existing.name)
+                 fDevice.setSelection(Devices.names.indexOf(existing.device).coerceAtLeast(0))
+                 fProxyType.setSelection(proxyTypes.indexOf(existing.proxyType).coerceAtLeast(0))
+                 fHost.setText(existing.proxyHost)
+                 if (existing.proxyPort > 0) fPort.setText(existing.proxyPort.toString())
+                 fUser.setText(existing.proxyUser)
+                 fPass.setText(existing.proxyPass)
+                 fTz.setText(existing.timezone)
+                 fLang.setText(existing.language)
+                 fUrl.setText(existing.startUrl)
+             } else {
+                 fTz.setText("Asia/Karachi")
+                 fLang.setText("en-US")
+                 fUrl.setText("https://ipinfo.io")
+             }
+             val dialog = AlertDialog.Builder(this)
+                 .setTitle(if (existing == null) "New Profile" else "Edit Profile")
+                 .setView(v)
+                 .setPositiveButton("Save", null)
+                 .setNegativeButton("Cancel", null)
+                 .create()
+             dialog.show()
+             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                 val name = fName.text.toString().trim()
+                 val host = fHost.text.toString().trim()
+                 val port = fPort.text.toString().trim().toIntOrNull() ?: 0
+                 val tz = fTz.text.toString().trim()
+                 val lang = fLang.text.toString().trim().ifEmpty { "en-US" }
+                 val url = fUrl.text.toString().trim().ifEmpty { "https://ipinfo.io" }
+                 if (name.isEmpty()) { toast("Profile ka naam likhein"); return@setOnClickListener }
+                 if (!TimeZone.getAvailableIDs().contains(tz)) {
+                     toast("Timezone galat hai (misal: Asia/Karachi)"); return@setOnClickListener
+                 }
+                 if (host.isNotEmpty() && port !in 1..65535) {
+                     toast("Proxy port sahi likhein"); return@setOnClickListener
+                 }
+                 val slot = existing?.slot ?: store.freeSlot()
+                 if (slot == null) { toast("Max ${ProfileStore.MAX_SLOTS} profiles. Pehle koi delete karein."); return@setOnClickListener }
+                 val p = Profile(
+                     id = existing?.id ?: UUID.randomUUID().toString().take(8),
+                     name = name,
+                     slot = slot,
+                     device = Devices.names[fDevice.selectedItemPosition],
+                     proxyType = proxyTypes[fProxyType.selectedItemPosition],
+                     proxyHost = host,
+                     proxyPort = if (host.isEmpty()) 0 else port,
+                     proxyUser = fUser.text.toString().trim(),
+                     proxyPass = fPass.text.toString(),
+                     timezone = tz,
+                     language = lang,
+                     startUrl = url
+                 )
+                 store.upsert(p)
+                 refresh()
+                 dialog.dismiss()
+             }
+         }
+         private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+         private inner class PAdapter : BaseAdapter() {
+             override fun getCount() = items.size
+             override fun getItem(position: Int) = items[position]
+             override fun getItemId(position: Int) = position.toLong()
+             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                 val v = convertView ?: layoutInflater.inflate(R.layout.item_profile, parent, false)
+                 val p = items[position]
+                 v.findViewById<TextView>(R.id.title).text = p.name
+                 val proxyText = if (p.hasProxy()) "${p.proxyType} ${p.proxyHost}:${p.proxyPort}" else "No proxy"
+                 v.findViewById<TextView>(R.id.sub).text = "${p.device}\n$proxyText  |  ${p.timezone}"
+                 v.findViewById<Button>(R.id.btnOpen).setOnClickListener { openProfile(p) }
+                 v.findViewById<Button>(R.id.btnEdit).setOnClickListener { showEditor(p) }
+                 v.findViewById<Button>(R.id.btnDelete).setOnClickListener { confirmDelete(p) }
+                 return v
+             }
+         }
+     }
+     END_OF_FILE
+     cat > $R/app/src/main/java/com/example/profilebrowser/BrowserActivity.kt <<'END_OF_FILE'
+     package com.example.profilebrowser
+     import android.app.ActivityManager
+     import android.content.Intent
+     import android.graphics.Bitmap
+     import android.net.Uri
+     import android.os.Bundle
+     import android.view.inputmethod.EditorInfo
+     import android.webkit.CookieManager
+     import android.webkit.GeolocationPermissions
+     import android.webkit.HttpAuthHandler
+     import android.webkit.PermissionRequest
+     import android.webkit.ValueCallback
+     import android.webkit.WebChromeClient
+     import android.webkit.WebResourceError
+     import android.webkit.WebResourceRequest
+     import android.webkit.WebSettings
+     import android.webkit.WebStorage
+     import android.webkit.WebView
+     import android.webkit.WebViewClient
+     import android.widget.Button
+     import android.widget.EditText
+     import android.widget.ProgressBar
+     import android.widget.Toast
+     import androidx.activity.result.contract.ActivityResultContracts
+     import androidx.appcompat.app.AppCompatActivity
+     import androidx.core.content.ContextCompat
+     import androidx.webkit.ProxyConfig
+     import androidx.webkit.ProxyController
+     import androidx.webkit.WebViewCompat
+     import androidx.webkit.WebViewFeature
+     import org.json.JSONArray
+     import org.json.JSONObject
+     /**
+      * Ek profile = ek slot = ek alag process. Is wajah se cookies, storage, cache aur proxy
+      * har profile ke alag rehte hain. Slot0..Slot9 isi class ko extend karte hain.
+      */
+     open class BrowserActivity : AppCompatActivity() {
+         private lateinit var webView: WebView
+         private lateinit var urlBar: EditText
+         private lateinit var progress: ProgressBar
+         private lateinit var profile: Profile
+         private var rawProfile = ""
+         private var injectScript = ""
+         private var docStartSupported = false
+         private var authTries = 0
+         private var fileCallback: ValueCallback<Array<Uri>>? = null
+         private val fileLauncher =
+             registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+                 fileCallback?.onReceiveValue(
+                     WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data)
+                 )
+                 fileCallback = null
+             }
+         override fun onCreate(savedInstanceState: Bundle?) {
+             super.onCreate(savedInstanceState)
+             val raw = intent.getStringExtra("profile")
+             if (raw == null) { finish(); return }
+             rawProfile = raw
+             profile = Profile.fromJson(JSONObject(raw))
+             setContentView(R.layout.activity_browser)
+             title = profile.name
+             setTaskDescription(ActivityManager.TaskDescription(profile.name))
+             webView = findViewById(R.id.webView)
+             urlBar = findViewById(R.id.urlBar)
+             progress = findViewById(R.id.progress)
+             urlBar.hint = profile.name
+             findViewById<Button>(R.id.btnGo).setOnClickListener { go(urlBar.text.toString()) }
+             findViewById<Button>(R.id.btnIp).setOnClickListener { go("https://ipinfo.io") }
+             urlBar.setOnEditorActionListener { _, actionId, _ ->
+                 if (actionId == EditorInfo.IME_ACTION_GO) { go(urlBar.text.toString()); true } else false
+             }
+             onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+                 override fun handleOnBackPressed() {
+                     if (webView.canGoBack()) webView.goBack() else finish()
+                 }
+             })
+             setupWebView()
+             startBrowsing()
+         }
+         override fun onNewIntent(intent: Intent) {
+             super.onNewIntent(intent)
+             val s = intent.getStringExtra("profile")
+             if (s != null && s != rawProfile) {
+                 // Profile badal gaya ya settings edit hui: dobara shuru karein
+                 finish()
+                 startActivity(intent)
+             }
+         }
+         private fun buildUserAgent(preset: DevicePreset): String {
+             val ver = try { WebView.getCurrentWebViewPackage()?.versionName } catch (_: Exception) { null }
+             return if (ver != null && preset.ua.contains("Chrome/")) {
+                 preset.ua.replace(Regex("Chrome/[\\d.]+"), "Chrome/" + ver.substringBefore('.') + ".0.0.0")
+             } else preset.ua
+         }
+         private fun setupWebView() {
+             val preset = Devices.find(profile.device)
+             val s = webView.settings
+             s.javaScriptEnabled = true
+             s.domStorageEnabled = true
+             s.userAgentString = buildUserAgent(preset)
+             s.setGeolocationEnabled(false)
+             s.allowFileAccess = false
+             s.allowContentAccess = false
+             s.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+             s.useWideViewPort = true
+             s.loadWithOverviewMode = true
+             s.setSupportZoom(true)
+             s.builtInZoomControls = true
+             s.displayZoomControls = false
+             s.javaScriptCanOpenWindowsAutomatically = true
+             s.setSupportMultipleWindows(false)
+             CookieManager.getInstance().apply {
+                 setAcceptCookie(true)
+                 setAcceptThirdPartyCookies(webView, true)
+             }
+             injectScript = buildScript(preset)
+             docStartSupported = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+             if (docStartSupported) {
+                 WebViewCompat.addDocumentStartJavaScript(webView, injectScript, setOf("*"))
+             }
+             webView.webViewClient = object : WebViewClient() {
+                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                     val sch = request?.url?.scheme ?: return true
+                     // tiktok://, fb://, intent:// jaise links block: native app khulne se identity leak hoti hai
+                     return !(sch == "http" || sch == "https" || sch == "about" || sch == "data" || sch == "blob")
+                 }
+                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                     if (url != null) urlBar.setText(url)
+                     if (!docStartSupported) view?.evaluateJavascript(injectScript, null)
+                 }
+                 override fun onPageFinished(view: WebView?, url: String?) {
+                     CookieManager.getInstance().flush()
+                 }
+                 override fun onReceivedHttpAuthRequest(
+                     view: WebView?, handler: HttpAuthHandler?, host: String?, realm: String?
+                 ) {
+                     val isProxy = profile.hasProxy() && profile.proxyUser.isNotEmpty() &&
+                             host != null && host.startsWith(profile.proxyHost, ignoreCase = true)
+                     if (isProxy && authTries < 3) {
+                         authTries++
+                         handler?.proceed(profile.proxyUser, profile.proxyPass)
+                     } else {
+                         handler?.cancel()
+                     }
+                 }
+                 override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                     if (request?.isForMainFrame == true) {
+                         Toast.makeText(
+                             this@BrowserActivity,
+                             "Page load nahi hua. Proxy/internet check karein.",
+                             Toast.LENGTH_SHORT
+                         ).show()
+                     }
+                 }
+             }
+             webView.webChromeClient = object : WebChromeClient() {
+                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                     progress.progress = newProgress
+                     progress.visibility = if (newProgress >= 100) android.view.View.INVISIBLE else android.view.View.VISIBLE
+                 }
+                 override fun onShowFileChooser(
+                     webView: WebView?, filePathCallback: ValueCallback<Array<Uri>>?,
+                     fileChooserParams: FileChooserParams?
+                 ): Boolean {
+                     fileCallback?.onReceiveValue(null)
+                     fileCallback = filePathCallback
+                     return try {
+                         fileLauncher.launch(fileChooserParams!!.createIntent())
+                         true
+                     } catch (e: Exception) {
+                         fileCallback = null
+                         false
+                     }
+                 }
+                 // Camera/mic/location default se band (privacy)
+                 override fun onPermissionRequest(request: PermissionRequest?) { request?.deny() }
+                 override fun onGeolocationPermissionsShowPrompt(
+                     origin: String?, callback: GeolocationPermissions.Callback?
+                 ) { callback?.invoke(origin, false, false) }
+             }
+         }
+         private fun startBrowsing() {
+             if (intent.getBooleanExtra("clear", false)) {
+                 WebStorage.getInstance().deleteAllData()
+                 CookieManager.getInstance().removeAllCookies(null)
+                 CookieManager.getInstance().flush()
+                 webView.clearCache(true)
+                 webView.clearHistory()
+             }
+             val executor = ContextCompat.getMainExecutor(this)
+             val start = profile.startUrl
+             if (profile.hasProxy()) {
+                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                     // Proxy lagana mumkin nahi to load na karein, warna asli IP leak hoga
+                     Toast.makeText(this, "Is phone ka WebView proxy support nahi karta. WebView update karein.", Toast.LENGTH_LONG).show()
+                     finish()
+                     return
+                 }
+                 val scheme = when (profile.proxyType) { "SOCKS5" -> "socks5"; "HTTPS" -> "https"; else -> "http" }
+                 val cfg = ProxyConfig.Builder()
+                     .addProxyRule("$scheme://${profile.proxyHost}:${profile.proxyPort}")
+                     .build()
+                 // Proxy set hone ke baad hi page load hota hai
+                 ProxyController.getInstance().setProxyOverride(cfg, executor) { go(start) }
+             } else {
+                 if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                     ProxyController.getInstance().clearProxyOverride(executor) { go(start) }
+                 } else go(start)
+             }
+         }
+         private fun acceptLanguage(): String {
+             val l = profile.language
+             val base = l.substringBefore('-')
+             return if (l == base) l else "$l,$base;q=0.9"
+         }
+         private fun go(raw: String) {
+             var u = raw.trim()
+             if (u.isEmpty()) return
+             if (!u.contains("://")) {
+                 u = if (u.contains(".") && !u.contains(" ")) "https://$u"
+                 else "https://www.google.com/search?q=" + Uri.encode(u)
+             }
+             webView.loadUrl(u, mapOf("Accept-Language" to acceptLanguage()))
+         }
+         private fun buildScript(d: DevicePreset): String {
+             val lang = profile.language
+             val base = lang.substringBefore('-')
+             val p = JSONObject().apply {
+                 put("platform", d.platform)
+                 put("lang", lang)
+                 put("langs", JSONArray(if (lang == base) listOf(lang) else listOf(lang, base)))
+                 put("hc", d.hc); put("dm", d.dm); put("touch", d.touch); put("vendor", d.vendor)
+                 put("w", d.w); put("h", d.h); put("dpr", d.dpr)
+                 put("tz", profile.timezone)
+             }
+             return SCRIPT.replace("__P__", p.toString())
+         }
+         override fun onPause() {
+             super.onPause()
+             CookieManager.getInstance().flush()
+         }
+         override fun onDestroy() {
+             if (::webView.isInitialized) {
+                 webView.stopLoading()
+                 webView.destroy()
+             }
+             super.onDestroy()
+         }
+         companion object {
+             // Har page se pehle chalne wali JS: device/lang/timezone spoof + WebRTC block
+             private const val SCRIPT = """
+     (function(){
+     try{
+     var P=__P__;
+     var def=function(o,k,v){try{Object.defineProperty(o,k,{get:function(){return v;},configurable:true});}catch(e){}};
+     def(navigator,'platform',P.platform);
+     def(navigator,'language',P.lang);
+     def(navigator,'languages',P.langs);
+     def(navigator,'hardwareConcurrency',P.hc);
+     def(navigator,'deviceMemory',P.dm);
+     def(navigator,'maxTouchPoints',P.touch);
+     def(navigator,'vendor',P.vendor);
+     def(screen,'width',P.w);def(screen,'height',P.h);
+     def(screen,'availWidth',P.w);def(screen,'availHeight',P.h);
+     def(window,'devicePixelRatio',P.dpr);
+     ['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection','RTCDataChannel','RTCSessionDescription','RTCIceCandidate'].forEach(function(n){
+      try{Object.defineProperty(window,n,{value:undefined,configurable:true,writable:true});}catch(e){}
+     });
+     var TZ=P.tz, DTF=Intl.DateTimeFormat;
+     var NewDTF=function(l,o){o=o?Object.assign({},o):{};if(!o.timeZone)o.timeZone=TZ;return new DTF(l,o);};
+     NewDTF.prototype=DTF.prototype;
+     NewDTF.supportedLocalesOf=DTF.supportedLocalesOf;
+     Intl.DateTimeFormat=NewDTF;
+     var off=function(d){
+      try{
+       var f=new DTF('en-US',{timeZone:TZ,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'});
+       var p={};f.formatToParts(d).forEach(function(x){p[x.type]=x.value;});
+       var asUTC=Date.UTC(+p.year,+p.month-1,+p.day,(+p.hour)%24,+p.minute,+p.second);
+       var t=Math.floor(d.getTime()/1000)*1000;
+       return Math.round((t-asUTC)/60000);
+      }catch(e){return 0;}
+     };
+     Date.prototype.getTimezoneOffset=function(){return off(this);};
+     ['toLocaleString','toLocaleDateString','toLocaleTimeString'].forEach(function(m){
+      var o=Date.prototype[m];
+      Date.prototype[m]=function(l,opt){opt=opt?Object.assign({},opt):{};if(!opt.timeZone)opt.timeZone=TZ;return o.call(this,l,opt);};
+     });
+     }catch(e){}
+     })();
+     """
+         }
+     }
+     END_OF_FILE
+     {
+     cat <<'END_OF_FILE'
+     <?xml version="1.0" encoding="utf-8"?>
+     <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+         <uses-permission android:name="android.permission.INTERNET" />
+         <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+         <application
+             android:name=".App"
+             android:allowBackup="false"
+             android:label="Profile Browser"
+             android:usesCleartextTraffic="true"
+             android:theme="@style/Theme.App">
+             <activity android:name=".MainActivity" android:exported="true">
+                 <intent-filter>
+                     <action android:name="android.intent.action.MAIN" />
+                     <category android:name="android.intent.category.LAUNCHER" />
+                 </intent-filter>
+             </activity>
+     END_OF_FILE
+     for i in 0 1 2 3 4 5 6 7 8 9; do
+     cat <<END_OF_SLOT
+             <activity android:name=".Slot$i" android:process=":s$i" android:taskAffinity="com.example.profilebrowser.s$i" android:launchMode="singleTask" android:exported="false" android:label="Profile slot $((i+1))" android:theme="@style/Theme.App.NoActionBar" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode" />
+     END_OF_SLOT
+     done
+     echo "    </application>"
+     echo "</manifest>"
+     } > $R/app/src/main/AndroidManifest.xml
+     {
+     echo "package com.example.profilebrowser"
+     for i in 0 1 2 3 4 5 6 7 8 9; do echo "class Slot$i : BrowserActivity()"; done
+     } > $P/Slots.kt
+  - uses: gradle/actions/setup-gradle@v4
+    with:
+     gradle-version: 8.7
+  - name: Build
+    run: cd ProfileBrowserAndroid && gradle assembleDebug --no-daemon
+  - uses: actions/upload-artifact@v4
+    with:
+     name: ProfileBrowser-APK
+     path: ProfileBrowserAndroid/app/build/outputs/apk/debug/app-debug.apk
